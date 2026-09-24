@@ -4900,17 +4900,24 @@ function renderHealthSection(tabId) {
   }
 }
 
+// Local Date String (YYYY-MM-DD) helper in user's local timezone
+function getTodayDateString(d = new Date()) {
+  const year = d.getFullYear();
+  const month = String(d.getMonth() + 1).padStart(2, '0');
+  const day = String(d.getDate()).padStart(2, '0');
+  return `${year}-${month}-${day}`;
+}
+
 // 1. Health Main Dashboard
 function renderHealthDashboard() {
-  const today = new Date().toISOString().split('T')[0];
+  const today = getTodayDateString();
   
-  // 1-1. Activity (Samsung Health)
+  // 1-1. Activity (Samsung Health) - 당일 데이터 엄격 적용
   const activities = appState.healthData.activity || [];
   const todayActs = activities.filter(a => a.date && a.date.startsWith(today));
-  const todayAct = todayActs[0] || (activities.length > 0 ? activities[activities.length - 1] : null);
-  if (todayAct) {
-    const steps = todayActs.length > 0 ? Math.max(...todayActs.map(a => Number(a.steps) || 0)) : (Number(todayAct.steps) || 0);
-    const cal = todayActs.length > 0 ? Math.max(...todayActs.map(a => Number(a.totalCalories) || Number(a.activeCalories) || 0)) : (Number(todayAct.totalCalories) || Number(todayAct.activeCalories) || 0);
+  if (todayActs.length > 0) {
+    const steps = Math.max(...todayActs.map(a => Number(a.steps) || 0));
+    const cal = Math.max(...todayActs.map(a => Number(a.totalCalories) || Number(a.activeCalories) || 0));
     if (elements.healthCardSteps) {
       elements.healthCardSteps.innerHTML = `${steps.toLocaleString()} <span class="unit">보</span>`;
     }
@@ -4922,7 +4929,7 @@ function renderHealthDashboard() {
     if (elements.healthCardActiveCal) elements.healthCardActiveCal.textContent = `총 소비: -- kcal`;
   }
 
-  // 1-2. Diet Intake
+  // 1-2. Diet Intake - 당일 데이터 엄격 적용
   const dbItems = appState.healthData.db || [];
   const dietItems = dbItems.filter(item => (item.category || '').toLowerCase() === 'diet');
   const todayDiets = dietItems.filter(item => item.date && item.date.startsWith(today));
@@ -4939,9 +4946,9 @@ function renderHealthDashboard() {
     elements.healthCardMacros.textContent = `탄 ${totalCarbs}g | 단 ${totalProtein}g | 지 ${totalFat}g`;
   }
 
-  // 1-3. Vitals (오늘의 심박 및 산소포화도)
+  // 1-3. Vitals (오늘의 심박 및 산소포화도) - 당일 데이터 엄격 적용
   const vitalsList = appState.healthData.vitals || [];
-  const todayVitals = vitalsList.find(v => v.date && v.date.startsWith(today)) || (vitalsList.length > 0 ? vitalsList[vitalsList.length - 1] : null);
+  const todayVitals = vitalsList.find(v => v.date && v.date.startsWith(today)) || null;
   if (todayVitals) {
     const hrVal = todayVitals.heartRateAvg || todayVitals.heartRate || todayVitals.avgHeartRate || '--';
     const minHr = todayVitals.heartRateMin || todayVitals.minHeartRate || '--';
@@ -4969,12 +4976,12 @@ function renderHealthDashboard() {
     }
   } else {
     if (elements.healthCardHrVal) elements.healthCardHrVal.innerHTML = `-- <span class="unit">bpm</span>`;
-    if (elements.healthCardHrSub) elements.healthCardHrSub.textContent = `최저 -- ~ 최고 -- bpm`;
+    if (elements.healthCardHrSub) elements.healthCardHrSub.textContent = `당일 측정 기록 없음`;
   }
 
-  // 1-4. Sleep (오늘의 수면)
+  // 1-4. Sleep (오늘의 수면) - 당일 데이터 엄격 적용
   const sleepList = appState.healthData.sleep || [];
-  const todaySleep = sleepList.find(s => s.date && s.date.startsWith(today)) || (sleepList.length > 0 ? sleepList[sleepList.length - 1] : null);
+  const todaySleep = sleepList.find(s => s.date && s.date.startsWith(today)) || null;
   if (todaySleep && todaySleep.durationMinutes) {
     const mins = Number(todaySleep.durationMinutes) || 0;
     const hrs = Math.floor(mins / 60);
@@ -4987,24 +4994,23 @@ function renderHealthDashboard() {
     }
   } else {
     if (elements.healthCardSleepVal) elements.healthCardSleepVal.innerHTML = `-- <span class="unit">시간</span>`;
-    if (elements.healthCardSleepSub) elements.healthCardSleepSub.textContent = `수면 점수: --점`;
+    if (elements.healthCardSleepSub) elements.healthCardSleepSub.textContent = `당일 수면 기록 없음`;
   }
 
-  // 1-5. Body Composition
+  // 1-5. Body Composition (신체 지표) - 당일 데이터 엄격 적용
   const bodyRecords = [...(appState.healthData.body || [])];
-  bodyRecords.sort((a, b) => new Date(b.date) - new Date(a.date));
-  const latestBody = bodyRecords[0] || null;
+  const todayBody = bodyRecords.find(b => b.date && b.date.startsWith(today)) || null;
 
-  if (latestBody) {
+  if (todayBody) {
     if (elements.healthCardWeight) {
-      elements.healthCardWeight.innerHTML = `${latestBody.weight || '--'} <span class="unit">kg</span>`;
+      elements.healthCardWeight.innerHTML = `${todayBody.weight || '--'} <span class="unit">kg</span>`;
     }
     if (elements.healthCardBodyDetail) {
-      elements.healthCardBodyDetail.textContent = `골격근 ${latestBody.muscleMass || '--'} kg | 체지방 ${latestBody.bodyFatPercent || '--'} %`;
+      elements.healthCardBodyDetail.textContent = `골격근 ${todayBody.muscleMass || '--'} kg | 체지방 ${todayBody.bodyFatPercent || '--'} %`;
     }
   } else {
     if (elements.healthCardWeight) elements.healthCardWeight.innerHTML = `-- <span class="unit">kg</span>`;
-    if (elements.healthCardBodyDetail) elements.healthCardBodyDetail.textContent = `골격근 -- kg | 체지방 -- %`;
+    if (elements.healthCardBodyDetail) elements.healthCardBodyDetail.textContent = `당일 측정 기록 없음`;
   }
 
   // 1-6. Chart.js: Steps, Calorie Balance, Sleep Stages, Vitals & Body Composition
@@ -5452,7 +5458,7 @@ function renderDashboardCharts(activities, dietItems, bodyRecords, sleepList, vi
 // Health Metric Detail Popup Modal (대시보드 상단 5대 카드 상세 분석 팝업)
 function openHealthMetricModal(type) {
   if (!elements.modalHealthMetricDetail) return;
-  const today = new Date().toISOString().split('T')[0];
+  const today = getTodayDateString();
   let titleHtml = '';
   let bodyHtml = '';
   let tabTarget = 'health-dashboard';
@@ -5464,11 +5470,11 @@ function openHealthMetricModal(type) {
     tabButtonText = '운동 관리 탭으로 이동';
 
     const activities = appState.healthData.activity || [];
-    const todayAct = activities.find(a => a.date && a.date.startsWith(today)) || (activities.length > 0 ? activities[activities.length - 1] : null);
-    const steps = Number(todayAct?.steps) || 0;
-    const totalCal = Number(todayAct?.totalCalories) || Number(todayAct?.activeCalories) || 0;
-    const distanceKm = Number(todayAct?.distanceKm) || 0;
-    const activeMins = Number(todayAct?.activeMinutes) || 0;
+    const todayActs = activities.filter(a => a.date && a.date.startsWith(today));
+    const steps = todayActs.length > 0 ? Math.max(...todayActs.map(a => Number(a.steps) || 0)) : 0;
+    const totalCal = todayActs.length > 0 ? Math.max(...todayActs.map(a => Number(a.totalCalories) || Number(a.activeCalories) || 0)) : 0;
+    const distanceKm = todayActs.length > 0 ? Math.max(...todayActs.map(a => Number(a.distanceKm) || ((Number(a.distanceM) || 0) / 1000) || 0)) : 0;
+    const activeMins = todayActs.length > 0 ? Math.max(...todayActs.map(a => Number(a.activeMinutes) || Number(a.durationMinutes) || 0)) : 0;
     const stepGoalPct = Math.min(100, Math.round((steps / 10000) * 100));
 
     bodyHtml = `
@@ -5476,21 +5482,21 @@ function openHealthMetricModal(type) {
         <div class="metric-stat-box">
           <span class="lbl">오늘 걸음 수</span>
           <span class="val" style="color: #10b981;">${steps.toLocaleString()} <small style="font-size: 0.75rem; font-weight: normal;">보</small></span>
-          <span class="sub">목표(10,000보) 대비 ${stepGoalPct}%</span>
+          <span class="sub">${todayActs.length > 0 ? `목표(10,000보) 대비 ${stepGoalPct}%` : '당일 활동 기록 없음'}</span>
         </div>
         <div class="metric-stat-box">
           <span class="lbl">총 소비 칼로리</span>
-          <span class="val" style="color: #38bdf8;">${totalCal.toLocaleString()} <small style="font-size: 0.75rem; font-weight: normal;">kcal</small></span>
+          <span class="val" style="color: #38bdf8;">${totalCal > 0 ? totalCal.toLocaleString() : '--'} <small style="font-size: 0.75rem; font-weight: normal;">kcal</small></span>
           <span class="sub">기초대사 + 활동 합계</span>
         </div>
         <div class="metric-stat-box">
           <span class="lbl">이동 거리</span>
-          <span class="val" style="color: #f59e0b;">${distanceKm.toFixed(1)} <small style="font-size: 0.75rem; font-weight: normal;">km</small></span>
+          <span class="val" style="color: #f59e0b;">${distanceKm > 0 ? distanceKm.toFixed(1) : '--'} <small style="font-size: 0.75rem; font-weight: normal;">km</small></span>
           <span class="sub">일일 누적 이동 거리</span>
         </div>
         <div class="metric-stat-box">
           <span class="lbl">활동 시간</span>
-          <span class="val" style="color: #a855f7;">${activeMins} <small style="font-size: 0.75rem; font-weight: normal;">분</small></span>
+          <span class="val" style="color: #a855f7;">${activeMins > 0 ? activeMins : '--'} <small style="font-size: 0.75rem; font-weight: normal;">분</small></span>
           <span class="sub">유효 활동 및 보행 시간</span>
         </div>
       </div>
@@ -5512,7 +5518,7 @@ function openHealthMetricModal(type) {
     });
 
     const targetCal = getDailyTargetCalories(today);
-    const calPct = Math.round((totalCal / targetCal) * 100);
+    const calPct = targetCal > 0 ? Math.round((totalCal / targetCal) * 100) : 0;
     const totalMacroG = (totalCarb + totalProt + totalFat) || 1;
     const cPct = Math.round((totalCarb / totalMacroG) * 100);
     const pPct = Math.round((totalProt / totalMacroG) * 100);
@@ -5523,7 +5529,7 @@ function openHealthMetricModal(type) {
         <div class="metric-stat-box">
           <span class="lbl">오늘 섭취 칼로리</span>
           <span class="val" style="color: #f59e0b;">${totalCal.toLocaleString()} <small style="font-size: 0.75rem; font-weight: normal;">kcal</small></span>
-          <span class="sub">권장 대비 ${calPct}%</span>
+          <span class="sub">${todayDiets.length > 0 ? `권장 대비 ${calPct}%` : '당일 식단 기록 없음'}</span>
         </div>
         <div class="metric-stat-box">
           <span class="lbl">일일 권장 칼로리</span>
@@ -5566,15 +5572,15 @@ function openHealthMetricModal(type) {
     tabButtonText = '건강 대시보드로 이동';
 
     const vitalsList = appState.healthData.vitals || [];
-    const latestVitals = vitalsList.length > 0 ? vitalsList[vitalsList.length - 1] : null;
+    const todayVitals = vitalsList.find(v => v.date && v.date.startsWith(today)) || null;
 
-    const hrAvg = latestVitals?.heartRateAvg || latestVitals?.heartRate || latestVitals?.avgHeartRate || '--';
-    const hrMin = (latestVitals?.heartRateMin !== undefined && latestVitals?.heartRateMin !== null && latestVitals?.heartRateMin !== 0) ? latestVitals.heartRateMin : ((latestVitals?.minHeartRate !== undefined && latestVitals?.minHeartRate !== null && latestVitals?.minHeartRate !== 0) ? latestVitals.minHeartRate : '--');
-    const hrMax = (latestVitals?.heartRateMax !== undefined && latestVitals?.heartRateMax !== null && latestVitals?.heartRateMax !== 0) ? latestVitals.heartRateMax : ((latestVitals?.maxHeartRate !== undefined && latestVitals?.maxHeartRate !== null && latestVitals?.maxHeartRate !== 0) ? latestVitals.maxHeartRate : '--');
-    const oxAvg = latestVitals?.oxygenAvg || latestVitals?.oxygenSaturation || latestVitals?.oxygenPercent || 0;
-    const oxMin = latestVitals?.oxygenMin || 0;
-    const oxMax = latestVitals?.oxygenMax || 0;
-    const restingHr = latestVitals?.restingHeartRate || '--';
+    const hrAvg = todayVitals?.heartRateAvg || todayVitals?.heartRate || todayVitals?.avgHeartRate || '--';
+    const hrMin = (todayVitals?.heartRateMin !== undefined && todayVitals?.heartRateMin !== null && todayVitals?.heartRateMin !== 0) ? todayVitals.heartRateMin : ((todayVitals?.minHeartRate !== undefined && todayVitals?.minHeartRate !== null && todayVitals?.minHeartRate !== 0) ? todayVitals.minHeartRate : '--');
+    const hrMax = (todayVitals?.heartRateMax !== undefined && todayVitals?.heartRateMax !== null && todayVitals?.heartRateMax !== 0) ? todayVitals.heartRateMax : ((todayVitals?.maxHeartRate !== undefined && todayVitals?.maxHeartRate !== null && todayVitals?.maxHeartRate !== 0) ? todayVitals.maxHeartRate : '--');
+    const oxAvg = todayVitals?.oxygenAvg || todayVitals?.oxygenSaturation || todayVitals?.oxygenPercent || 0;
+    const oxMin = todayVitals?.oxygenMin || 0;
+    const oxMax = todayVitals?.oxygenMax || 0;
+    const restingHr = todayVitals?.restingHeartRate || '--';
 
     let oxSub = '정상 기준 (95%~100%)';
     if (oxMin > 0 && oxMax > 0 && (oxMin !== oxMax || oxAvg > 0)) {
@@ -5586,7 +5592,7 @@ function openHealthMetricModal(type) {
         <div class="metric-stat-box">
           <span class="lbl">평균 심박수</span>
           <span class="val" style="color: #ef4444;">${hrAvg} <small style="font-size: 0.75rem; font-weight: normal;">bpm</small></span>
-          <span class="sub">안정시: ${restingHr} bpm</span>
+          <span class="sub">${todayVitals ? `안정시: ${restingHr} bpm` : '당일 측정 기록 없음'}</span>
         </div>
         <div class="metric-stat-box">
           <span class="lbl">심박 변동 범위</span>
@@ -5596,11 +5602,11 @@ function openHealthMetricModal(type) {
         <div class="metric-stat-box">
           <span class="lbl">산소포화도 (SpO2)</span>
           <span class="val" style="color: #38bdf8;">${oxAvg > 0 ? oxAvg + '%' : '--'}</span>
-          <span class="sub">${oxSub}</span>
+          <span class="sub">${todayVitals ? oxSub : '당일 측정 기록 없음'}</span>
         </div>
         <div class="metric-stat-box">
           <span class="lbl">혈압</span>
-          <span class="val" style="color: #a855f7;">${latestVitals?.bloodPressure || '--'}</span>
+          <span class="val" style="color: #a855f7;">${todayVitals?.bloodPressure || '--'}</span>
           <span class="sub">수축기 / 이완기</span>
         </div>
       </div>
@@ -5611,37 +5617,37 @@ function openHealthMetricModal(type) {
     tabButtonText = '건강 대시보드로 이동';
 
     const sleepList = appState.healthData.sleep || [];
-    const latestSleep = sleepList.length > 0 ? sleepList[sleepList.length - 1] : null;
+    const todaySleep = sleepList.find(s => s.date && s.date.startsWith(today)) || null;
 
-    const sleepMins = Number(latestSleep?.durationMinutes) || 0;
+    const sleepMins = Number(todaySleep?.durationMinutes) || 0;
     const sleepHrs = Math.floor(sleepMins / 60);
     const sleepRemMins = sleepMins % 60;
-    const lightMins = Number(latestSleep?.lightSleepMinutes) || 0;
-    const deepMins = Number(latestSleep?.deepSleepMinutes) || 0;
-    const remMins = Number(latestSleep?.remSleepMinutes) || 0;
-    const awakeMins = Number(latestSleep?.awakeMinutes) || 0;
+    const lightMins = Number(todaySleep?.lightSleepMinutes) || 0;
+    const deepMins = Number(todaySleep?.deepSleepMinutes) || 0;
+    const remMins = Number(todaySleep?.remSleepMinutes) || 0;
+    const awakeMins = Number(todaySleep?.awakeMinutes) || 0;
 
     bodyHtml = `
       <div class="metric-detail-grid">
         <div class="metric-stat-box">
           <span class="lbl">총 수면 시간</span>
-          <span class="val" style="color: #a855f7;">${sleepHrs}<small style="font-size: 0.75rem; font-weight: normal;">시간</small> ${sleepRemMins}<small style="font-size: 0.75rem; font-weight: normal;">분</small></span>
-          <span class="sub">수면 점수: ${latestSleep?.sleepScore ? latestSleep.sleepScore + '점' : '기록됨'}</span>
+          <span class="val" style="color: #a855f7;">${sleepMins > 0 ? `${sleepHrs}<small style="font-size: 0.75rem; font-weight: normal;">시간</small> ${sleepRemMins}<small style="font-size: 0.75rem; font-weight: normal;">분</small>` : '--'}</span>
+          <span class="sub">${todaySleep?.sleepScore ? `수면 점수: ${todaySleep.sleepScore}점` : (todaySleep ? '기록됨' : '당일 수면 기록 없음')}</span>
         </div>
         <div class="metric-stat-box">
           <span class="lbl">깊은 수면</span>
-          <span class="val" style="color: #6366f1;">${deepMins} <small style="font-size: 0.75rem; font-weight: normal;">분</small></span>
+          <span class="val" style="color: #6366f1;">${deepMins > 0 ? `${deepMins} <small style="font-size: 0.75rem; font-weight: normal;">분</small>` : '--'}</span>
           <span class="sub">${sleepMins > 0 ? Math.round((deepMins / sleepMins) * 100) : 0}% (숙면 & 신체 회복)</span>
         </div>
         <div class="metric-stat-box">
           <span class="lbl">얕은 수면</span>
-          <span class="val" style="color: #38bdf8;">${lightMins} <small style="font-size: 0.75rem; font-weight: normal;">분</small></span>
+          <span class="val" style="color: #38bdf8;">${lightMins > 0 ? `${lightMins} <small style="font-size: 0.75rem; font-weight: normal;">분</small>` : '--'}</span>
           <span class="sub">${sleepMins > 0 ? Math.round((lightMins / sleepMins) * 100) : 0}% (기본 수면 상태)</span>
         </div>
         <div class="metric-stat-box">
           <span class="lbl">REM 수면 / 깸</span>
-          <span class="val" style="color: #ec4899; font-size: 1.1rem;">REM ${remMins}분</span>
-          <span class="sub">깨어있는 시간: ${awakeMins}분</span>
+          <span class="val" style="color: #ec4899; font-size: 1.1rem;">${remMins > 0 ? `REM ${remMins}분` : '--'}</span>
+          <span class="sub">${awakeMins > 0 ? `깨어있는 시간: ${awakeMins}분` : (todaySleep ? '수면 중 각성 상태' : '당일 수면 기록 없음')}</span>
         </div>
       </div>
     `;
@@ -5652,40 +5658,40 @@ function openHealthMetricModal(type) {
 
     const bodyRecords = [...(appState.healthData.body || [])];
     bodyRecords.sort((a, b) => new Date(b.date) - new Date(a.date));
-    const latest = bodyRecords[0] || null;
-    const prev = bodyRecords[1] || null;
+    const todayBody = bodyRecords.find(b => b.date && b.date.startsWith(today)) || null;
+    const prevBody = todayBody ? bodyRecords.find(b => b.date && !b.date.startsWith(today)) : null;
 
-    const weightDelta = (latest && prev && latest.weight && prev.weight) 
-      ? (Number(latest.weight) - Number(prev.weight)).toFixed(1) 
+    const weightDelta = (todayBody && prevBody && todayBody.weight && prevBody.weight) 
+      ? (Number(todayBody.weight) - Number(prevBody.weight)).toFixed(1) 
       : null;
-    const muscleDelta = (latest && prev && latest.muscleMass && prev.muscleMass)
-      ? (Number(latest.muscleMass) - Number(prev.muscleMass)).toFixed(1)
+    const muscleDelta = (todayBody && prevBody && todayBody.muscleMass && prevBody.muscleMass)
+      ? (Number(todayBody.muscleMass) - Number(prevBody.muscleMass)).toFixed(1)
       : null;
-    const fatDelta = (latest && prev && latest.bodyFatPercent && prev.bodyFatPercent)
-      ? (Number(latest.bodyFatPercent) - Number(prev.bodyFatPercent)).toFixed(1)
+    const fatDelta = (todayBody && prevBody && todayBody.bodyFatPercent && prevBody.bodyFatPercent)
+      ? (Number(todayBody.bodyFatPercent) - Number(prevBody.bodyFatPercent)).toFixed(1)
       : null;
 
     bodyHtml = `
       <div class="metric-detail-grid">
         <div class="metric-stat-box">
-          <span class="lbl">현재 체중</span>
-          <span class="val" style="color: #38bdf8;">${latest?.weight || '--'} <small style="font-size: 0.75rem; font-weight: normal;">kg</small></span>
-          <span class="sub">${weightDelta !== null ? `이전 대비 ${Number(weightDelta) > 0 ? '+' + weightDelta : weightDelta} kg` : '최신 측정치'}</span>
+          <span class="lbl">오늘 체중</span>
+          <span class="val" style="color: #38bdf8;">${todayBody?.weight || '--'} <small style="font-size: 0.75rem; font-weight: normal;">kg</small></span>
+          <span class="sub">${weightDelta !== null ? `이전 대비 ${Number(weightDelta) > 0 ? '+' + weightDelta : weightDelta} kg` : (todayBody ? '당일 측정치' : '당일 측정 기록 없음')}</span>
         </div>
         <div class="metric-stat-box">
           <span class="lbl">골격근량</span>
-          <span class="val" style="color: #10b981;">${latest?.muscleMass || '--'} <small style="font-size: 0.75rem; font-weight: normal;">kg</small></span>
-          <span class="sub">${muscleDelta !== null ? `이전 대비 ${Number(muscleDelta) > 0 ? '+' + muscleDelta : muscleDelta} kg` : '최신 측정치'}</span>
+          <span class="val" style="color: #10b981;">${todayBody?.muscleMass || '--'} <small style="font-size: 0.75rem; font-weight: normal;">kg</small></span>
+          <span class="sub">${muscleDelta !== null ? `이전 대비 ${Number(muscleDelta) > 0 ? '+' + muscleDelta : muscleDelta} kg` : (todayBody ? '당일 측정치' : '당일 측정 기록 없음')}</span>
         </div>
         <div class="metric-stat-box">
           <span class="lbl">체지방률</span>
-          <span class="val" style="color: #ec4899;">${latest?.bodyFatPercent || '--'} <small style="font-size: 0.75rem; font-weight: normal;">%</small></span>
-          <span class="sub">${fatDelta !== null ? `이전 대비 ${Number(fatDelta) > 0 ? '+' + fatDelta : fatDelta} %` : '최신 측정치'}</span>
+          <span class="val" style="color: #ec4899;">${todayBody?.bodyFatPercent || '--'} <small style="font-size: 0.75rem; font-weight: normal;">%</small></span>
+          <span class="sub">${fatDelta !== null ? `이전 대비 ${Number(fatDelta) > 0 ? '+' + fatDelta : fatDelta} %` : (todayBody ? '당일 측정치' : '당일 측정 기록 없음')}</span>
         </div>
         <div class="metric-stat-box">
           <span class="lbl">기초대사량 (BMR)</span>
-          <span class="val">${latest?.bmr ? Number(latest.bmr).toLocaleString() : '--'} <small style="font-size: 0.75rem; font-weight: normal;">kcal</small></span>
-          <span class="sub">BMI: ${latest?.bmi || '--'}</span>
+          <span class="val">${todayBody?.bmr ? Number(todayBody.bmr).toLocaleString() : '--'} <small style="font-size: 0.75rem; font-weight: normal;">kcal</small></span>
+          <span class="sub">${todayBody?.bmi ? `BMI: ${todayBody.bmi}` : (todayBody ? '체성분 기반 산출' : '당일 측정 기록 없음')}</span>
         </div>
       </div>
     `;
@@ -5695,40 +5701,40 @@ function openHealthMetricModal(type) {
     tabButtonText = '건강 대시보드로 이동';
 
     const sleepList = appState.healthData.sleep || [];
-    const latestSleep = sleepList.length > 0 ? sleepList[sleepList.length - 1] : null;
+    const todaySleep = sleepList.find(s => s.date && s.date.startsWith(today)) || null;
     const vitalsList = appState.healthData.vitals || [];
-    const latestVitals = vitalsList.length > 0 ? vitalsList[vitalsList.length - 1] : null;
+    const todayVitals = vitalsList.find(v => v.date && v.date.startsWith(today)) || null;
 
-    const sleepMins = Number(latestSleep?.durationMinutes) || 0;
+    const sleepMins = Number(todaySleep?.durationMinutes) || 0;
     const sleepHrs = Math.floor(sleepMins / 60);
     const sleepRemMins = sleepMins % 60;
 
-    const hrAvg = latestVitals?.heartRateAvg || latestVitals?.heartRate || latestVitals?.avgHeartRate || '--';
-    const hrMin = (latestVitals?.heartRateMin !== undefined && latestVitals?.heartRateMin !== null && latestVitals?.heartRateMin !== 0) ? latestVitals.heartRateMin : ((latestVitals?.minHeartRate !== undefined && latestVitals?.minHeartRate !== null && latestVitals?.minHeartRate !== 0) ? latestVitals.minHeartRate : '--');
-    const hrMax = (latestVitals?.heartRateMax !== undefined && latestVitals?.heartRateMax !== null && latestVitals?.heartRateMax !== 0) ? latestVitals.heartRateMax : ((latestVitals?.maxHeartRate !== undefined && latestVitals?.maxHeartRate !== null && latestVitals?.maxHeartRate !== 0) ? latestVitals.maxHeartRate : '--');
-    const oxAvg = latestVitals?.oxygenAvg || latestVitals?.oxygenSaturation || latestVitals?.oxygenPercent || 0;
-    const oxMin = latestVitals?.oxygenMin || 0;
-    const oxMax = latestVitals?.oxygenMax || 0;
-    const restingHr = latestVitals?.restingHeartRate || '--';
+    const hrAvg = todayVitals?.heartRateAvg || todayVitals?.heartRate || todayVitals?.avgHeartRate || '--';
+    const hrMin = (todayVitals?.heartRateMin !== undefined && todayVitals?.heartRateMin !== null && todayVitals?.heartRateMin !== 0) ? todayVitals.heartRateMin : ((todayVitals?.minHeartRate !== undefined && todayVitals?.minHeartRate !== null && todayVitals?.minHeartRate !== 0) ? todayVitals.minHeartRate : '--');
+    const hrMax = (todayVitals?.heartRateMax !== undefined && todayVitals?.heartRateMax !== null && todayVitals?.heartRateMax !== 0) ? todayVitals.heartRateMax : ((todayVitals?.maxHeartRate !== undefined && todayVitals?.maxHeartRate !== null && todayVitals?.maxHeartRate !== 0) ? todayVitals.maxHeartRate : '--');
+    const oxAvg = todayVitals?.oxygenAvg || todayVitals?.oxygenSaturation || todayVitals?.oxygenPercent || 0;
+    const oxMin = todayVitals?.oxygenMin || 0;
+    const oxMax = todayVitals?.oxygenMax || 0;
+    const restingHr = todayVitals?.restingHeartRate || '--';
 
     let oxSub = '정상 기준 (95%~100%)';
     if (oxMin > 0 && oxMax > 0 && (oxMin !== oxMax || oxAvg > 0)) {
       oxSub = `최저 ${oxMin}% ~ 최고 ${oxMax}%`;
-    } else if (latestVitals?.bloodPressure) {
-      oxSub = '혈압 ' + latestVitals.bloodPressure;
+    } else if (todayVitals?.bloodPressure) {
+      oxSub = '혈압 ' + todayVitals.bloodPressure;
     }
 
     bodyHtml = `
       <div class="metric-detail-grid">
         <div class="metric-stat-box">
-          <span class="lbl">최근 총 수면 시간</span>
-          <span class="val" style="color: #a855f7;">${sleepHrs}<small style="font-size: 0.75rem; font-weight: normal;">시간</small> ${sleepRemMins}<small style="font-size: 0.75rem; font-weight: normal;">분</small></span>
-          <span class="sub">수면 점수: ${latestSleep?.sleepScore ? latestSleep.sleepScore + '점' : '기록됨'}</span>
+          <span class="lbl">오늘 수면 시간</span>
+          <span class="val" style="color: #a855f7;">${sleepMins > 0 ? `${sleepHrs}<small style="font-size: 0.75rem; font-weight: normal;">시간</small> ${sleepRemMins}<small style="font-size: 0.75rem; font-weight: normal;">분</small>` : '--'}</span>
+          <span class="sub">${todaySleep?.sleepScore ? `수면 점수: ${todaySleep.sleepScore}점` : (todaySleep ? '기록됨' : '당일 수면 기록 없음')}</span>
         </div>
         <div class="metric-stat-box">
           <span class="lbl">평균 심박수</span>
           <span class="val" style="color: #ef4444;">${hrAvg} <small style="font-size: 0.75rem; font-weight: normal;">bpm</small></span>
-          <span class="sub">안정시: ${restingHr} bpm</span>
+          <span class="sub">${todayVitals ? `안정시: ${restingHr} bpm` : '당일 측정 기록 없음'}</span>
         </div>
         <div class="metric-stat-box">
           <span class="lbl">심박 변동 (최저~최고)</span>
@@ -5737,8 +5743,8 @@ function openHealthMetricModal(type) {
         </div>
         <div class="metric-stat-box">
           <span class="lbl">산소포화도 (SpO2)</span>
-          <span class="val" style="color: #38bdf8; font-size: 1.1rem;">${oxAvg > 0 ? oxAvg + '%' : (latestVitals?.bloodPressure || '--')}</span>
-          <span class="sub">${oxSub}</span>
+          <span class="val" style="color: #38bdf8; font-size: 1.1rem;">${oxAvg > 0 ? oxAvg + '%' : (todayVitals?.bloodPressure || '--')}</span>
+          <span class="sub">${todayVitals ? oxSub : '당일 측정 기록 없음'}</span>
         </div>
       </div>
     `;
