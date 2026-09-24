@@ -138,6 +138,10 @@ const elements = {
   diagnosticArticleContent: document.getElementById('diagnostic-article-content'),
   projectDiagnosticsGrid: document.getElementById('project-diagnostics-grid'),
   btnOpenAddDiagModal: document.getElementById('btn-open-add-diag-modal'),
+  diagNotesSection: document.getElementById('diag-notes-section'),
+  diagnosticNotesGrid: document.getElementById('diagnostic-notes-grid'),
+  btnOpenAddDiagNoteModal: document.getElementById('btn-open-add-diag-note-modal'),
+  noteDiagSelect: document.getElementById('note-diag-select'),
 
   // Diagnostic Modal Elements
   addDiagnosticModal: document.getElementById('add-diagnostic-modal'),
@@ -621,6 +625,7 @@ function applyAdminPermissions() {
   if (elements.btnDeleteProject) elements.btnDeleteProject.style.display = isAdmin ? 'inline-block' : 'none';
   if (elements.diagAdminActions) elements.diagAdminActions.style.display = isAdmin ? 'flex' : 'none';
   if (elements.btnOpenAddNote) elements.btnOpenAddNote.style.display = isAdmin ? 'block' : 'none';
+  if (elements.btnOpenAddDiagNoteModal) elements.btnOpenAddDiagNoteModal.style.display = isAdmin ? 'inline-block' : 'none';
   if (elements.btnEditArticle) elements.btnEditArticle.style.display = isAdmin ? 'inline-block' : 'none';
   if (elements.btnDeleteArticle) elements.btnDeleteArticle.style.display = isAdmin ? 'inline-block' : 'none';
   if (elements.btnEditProfile) elements.btnEditProfile.style.display = isAdmin ? 'inline-flex' : 'none';
@@ -1681,14 +1686,8 @@ function showDiagnosticDetail(projectId, diagId) {
   if (elements.detailDiagProgressBar) elements.detailDiagProgressBar.style.width = `${progressPercent}%`;
   if (elements.detailDiagPercent) elements.detailDiagPercent.textContent = `${progressPercent}%`;
 
-  // Markdown Content
-  if (elements.diagnosticArticleContent) {
-    if (diag.content && diag.content.trim()) {
-      elements.diagnosticArticleContent.innerHTML = marked.parse(diag.content);
-    } else {
-      elements.diagnosticArticleContent.innerHTML = '<p class="text-muted" style="text-align:center; padding: 2rem;">작성된 진단 상세 일지 및 점검 결과가 없습니다.</p>';
-    }
-  }
+  // Render diagnostic-specific notes / inspection logs
+  renderDiagnosticNotes(projectId, diagId);
 
   // Admin Actions
   if (elements.diagAdminActions) {
@@ -1726,7 +1725,6 @@ function openEditDiagnosticModal(projectId, diagId) {
   elements.diagStart.value = diag.startDate || '';
   elements.diagEnd.value = diag.endDate || '';
   elements.diagDesc.value = diag.details || '';
-  elements.diagContent.value = diag.content || '';
   elements.btnSubmitDiag.textContent = '변경사항 저장';
   elements.addDiagnosticModal.style.display = 'flex';
 }
@@ -1792,8 +1790,14 @@ function renderProjectNotes(projectId) {
   notes.forEach(note => {
     const card = document.createElement('div');
     card.className = 'note-card';
+    const isProjScope = !note.diagId || note.diagId === 'all';
+    const scopeBadgeHtml = isProjScope 
+      ? `<div class="note-scope-badge scope-project"><i class="fa-solid fa-folder-open"></i> 전체 프로젝트</div>`
+      : `<div class="note-scope-badge scope-diag" title="${escapeHtml(note.diagName || '세부 진단')}"><i class="fa-solid fa-shield-halved"></i> ${escapeHtml(note.diagName || '세부 진단')}</div>`;
+
     card.innerHTML = `
-      <h4 class="note-card-title">${note.title}</h4>
+      ${scopeBadgeHtml}
+      <h4 class="note-card-title">${escapeHtml(note.title)}</h4>
       <p class="note-card-excerpt">${stripMarkdown(note.content).substring(0, 120)}${stripMarkdown(note.content).length > 120 ? '...' : ''}</p>
       <div class="note-card-footer">
         <span><i class="fa-regular fa-clock"></i> ${note.date}</span>
@@ -1804,6 +1808,64 @@ function renderProjectNotes(projectId) {
       showLocalNoteDetail(note);
     });
     elements.projectNotesGrid.appendChild(card);
+  });
+}
+
+// Render Notes associated with specific Diagnostic Task
+function renderDiagnosticNotes(projectId, diagId) {
+  if (!elements.diagnosticNotesGrid) return;
+  elements.diagnosticNotesGrid.innerHTML = '';
+
+  if (!appState.isAdmin) {
+    elements.diagnosticNotesGrid.innerHTML = `
+      <div class="lock-placeholder" style="grid-column: 1/-1; text-align: center; padding: 3rem 2rem; background: rgba(220, 38, 38, 0.04); border: 1px dashed rgba(220, 38, 38, 0.2); border-radius: 8px;">
+        <i class="fa-solid fa-lock" style="font-size: 2rem; color: #ef4444; margin-bottom: 1rem; display: block;"></i>
+        <h4 style="font-family: var(--font-header); font-size: 1.1rem; color: var(--text-highlight); margin-bottom: 0.5rem;">세부 진단 점검 일지 비공개</h4>
+        <p class="text-muted" style="font-size: 0.85rem; max-width: 460px; margin: 0 auto; line-height: 1.5;">
+          본 진단 과업의 점검 일지 및 상세 결과는 보안상 비공개 상태입니다. 접근 권한을 획득하려면 상단 <strong>관리자 열쇠(🔑)</strong> 버튼을 눌러 인증하십시오.
+        </p>
+      </div>
+    `;
+    return;
+  }
+
+  const notes = appState.projectNotes.filter(n => n.projectId === projectId && n.diagId === diagId);
+
+  if (notes.length === 0) {
+    elements.diagnosticNotesGrid.innerHTML = `
+      <div style="grid-column: 1 / -1; text-align: center; padding: 3rem 1rem; background: var(--bg-card); border-radius: 12px; border: 1px dashed var(--border-color);">
+        <i class="fa-solid fa-clipboard-list" style="font-size: 2.2rem; color: var(--accent-color); margin-bottom: 0.75rem; opacity: 0.6; display: block;"></i>
+        <h4 style="color: var(--text-highlight); margin-bottom: 0.4rem; font-size: 1.05rem;">등록된 진단 점검 일지가 없습니다</h4>
+        <p class="text-muted" style="font-size: 0.85rem; margin-bottom: 1.25rem;">이 세부 진단 과업에 대한 기술 점검 일지, 발견 취약점 분석 및 상세 결과를 등록해 보세요.</p>
+        ${appState.isAdmin ? `
+          <button class="btn-primary" id="btn-empty-add-diag-note"><i class="fa-solid fa-pen-to-square"></i> 첫 점검 일지 작성</button>
+        ` : ''}
+      </div>
+    `;
+    document.getElementById('btn-empty-add-diag-note')?.addEventListener('click', () => {
+      openAddNoteModal(projectId, diagId);
+    });
+    return;
+  }
+
+  notes.forEach(note => {
+    const card = document.createElement('div');
+    card.className = 'note-card';
+    card.innerHTML = `
+      <div class="note-scope-badge scope-diag" title="${escapeHtml(note.diagName || '세부 진단')}">
+        <i class="fa-solid fa-shield-halved"></i> ${escapeHtml(note.diagName || '세부 진단')}
+      </div>
+      <h4 class="note-card-title">${escapeHtml(note.title)}</h4>
+      <p class="note-card-excerpt">${stripMarkdown(note.content).substring(0, 120)}${stripMarkdown(note.content).length > 120 ? '...' : ''}</p>
+      <div class="note-card-footer">
+        <span><i class="fa-regular fa-clock"></i> ${note.date}</span>
+        <span style="color:var(--accent-color)">상세보기 <i class="fa-solid fa-chevron-right"></i></span>
+      </div>
+    `;
+    card.addEventListener('click', () => {
+      showLocalNoteDetail(note);
+    });
+    elements.diagnosticNotesGrid.appendChild(card);
   });
 }
 
@@ -1861,7 +1923,13 @@ function showLocalNoteDetail(note) {
   elements.articleDate.innerHTML = `<i class="fa-regular fa-calendar"></i> ${note.date}`;
   elements.articleCategory.className = 'meta-item badge project';
   elements.articleCategory.textContent = '프로젝트 기록';
-  elements.articleType.style.display = 'none';
+  
+  const isProjScope = !note.diagId || note.diagId === 'all';
+  elements.articleType.style.display = 'inline-block';
+  elements.articleType.className = `meta-item badge ${isProjScope ? 'project' : 'general'}`;
+  elements.articleType.innerHTML = isProjScope 
+    ? '<i class="fa-solid fa-folder-open"></i> 전체 프로젝트' 
+    : `<i class="fa-solid fa-shield-halved"></i> ${escapeHtml(note.diagName || '세부 진단')}`;
   
   const processedContent = replaceImagePlaceholders(note.content, note.images);
   elements.articleContent.innerHTML = marked.parse(processedContent);
@@ -2614,8 +2682,7 @@ function setupEventListeners() {
       target: elements.diagTarget.value.trim(),
       startDate: elements.diagStart.value,
       endDate: elements.diagEnd.value,
-      details: elements.diagDesc.value.trim(),
-      content: elements.diagContent.value
+      details: elements.diagDesc.value.trim()
     };
 
     const updatedProject = {
@@ -2704,14 +2771,52 @@ function setupEventListeners() {
     });
   });
   
-  // Note Modal (Project Notes)
-  elements.btnOpenAddNote?.addEventListener('click', () => {
+  // Note Modal Helpers & Scope Selection
+  function populateNoteDiagSelect(projectId, selectedDiagId = 'all') {
+    if (!elements.noteDiagSelect) return;
+    elements.noteDiagSelect.innerHTML = '';
+
+    const defaultOpt = document.createElement('option');
+    defaultOpt.value = 'all';
+    defaultOpt.textContent = '📌 [전체 프로젝트] 프로젝트 공통 및 자체 스터디 기록';
+    elements.noteDiagSelect.appendChild(defaultOpt);
+
+    const project = appState.projects.find(p => p.id === projectId);
+    if (project && Array.isArray(project.diagnostics)) {
+      project.diagnostics.forEach(diag => {
+        const opt = document.createElement('option');
+        opt.value = diag.id;
+        opt.textContent = `🛡️ [${diag.type || '진단'}] ${diag.name}`;
+        elements.noteDiagSelect.appendChild(opt);
+      });
+    }
+
+    elements.noteDiagSelect.value = selectedDiagId || 'all';
+  }
+
+  function openAddNoteModal(projectId, initialDiagId = 'all') {
+    if (!elements.addNoteModal) return;
     elements.noteModalTitle.innerHTML = '<i class="fa-solid fa-pen-to-square"></i> 새 기록 작성';
     elements.noteEditId.value = '';
     elements.addNoteForm.reset();
+    populateNoteDiagSelect(projectId, initialDiagId);
     elements.btnSubmitNote.textContent = '기록 추가';
     elements.addNoteModal.style.display = 'flex';
+  }
+
+  // Note Modal (Project Notes)
+  elements.btnOpenAddNote?.addEventListener('click', () => {
+    if (appState.activeProjectId) {
+      openAddNoteModal(appState.activeProjectId, 'all');
+    }
   });
+
+  elements.btnOpenAddDiagNoteModal?.addEventListener('click', () => {
+    if (appState.activeProjectId && appState.activeDiagId) {
+      openAddNoteModal(appState.activeProjectId, appState.activeDiagId);
+    }
+  });
+
   elements.btnCloseNoteModal?.addEventListener('click', () => {
     elements.addNoteModal.style.display = 'none';
   });
@@ -2723,6 +2828,17 @@ function setupEventListeners() {
   elements.addNoteForm?.addEventListener('submit', async (e) => {
     e.preventDefault();
     const editId = elements.noteEditId.value;
+    const projId = editId ? (appState.projectNotes.find(n => n.id === editId)?.projectId || appState.activeProjectId) : appState.activeProjectId;
+    const project = appState.projects.find(p => p.id === projId);
+
+    const selDiagId = elements.noteDiagSelect ? elements.noteDiagSelect.value : 'all';
+    let selDiagName = '전체 프로젝트';
+    if (selDiagId !== 'all' && project && Array.isArray(project.diagnostics)) {
+      const d = project.diagnostics.find(item => item.id === selDiagId);
+      if (d) {
+        selDiagName = `[${d.type || '진단'}] ${d.name}`;
+      }
+    }
     
     let targetNote;
     if (editId) {
@@ -2731,7 +2847,9 @@ function setupEventListeners() {
       targetNote = {
         ...appState.projectNotes[index],
         title: document.getElementById('note-title').value.trim(),
-        content: document.getElementById('note-content').value
+        content: document.getElementById('note-content').value,
+        diagId: selDiagId,
+        diagName: selDiagName
       };
     } else {
       if (!appState.activeProjectId) return;
@@ -2740,7 +2858,9 @@ function setupEventListeners() {
         projectId: appState.activeProjectId,
         date: new Date().toISOString().split('T')[0],
         title: document.getElementById('note-title').value.trim(),
-        content: document.getElementById('note-content').value
+        content: document.getElementById('note-content').value,
+        diagId: selDiagId,
+        diagName: selDiagName
       };
     }
 
@@ -2770,6 +2890,9 @@ function setupEventListeners() {
     elements.addNoteModal.style.display = 'none';
     
     renderProjectNotes(appState.activeProjectId);
+    if (appState.activeDiagId && elements.diagnosticDetailPane && elements.diagnosticDetailPane.style.display !== 'none') {
+      renderDiagnosticNotes(appState.activeProjectId, appState.activeDiagId);
+    }
   });
   
   // Note Editor Functions
@@ -4136,6 +4259,7 @@ function setupEventListeners() {
       elements.noteEditId.value = note.id;
       document.getElementById('note-title').value = note.title;
       document.getElementById('note-content').value = note.content;
+      populateNoteDiagSelect(note.projectId, note.diagId || 'all');
       elements.btnSubmitNote.textContent = '수정하기';
       elements.addNoteModal.style.display = 'flex';
     } else {
@@ -4160,6 +4284,9 @@ function setupEventListeners() {
       appState.projectNotes = appState.projectNotes.filter(n => n.id !== noteId);
       localStorage.setItem('projectNotes', JSON.stringify(appState.projectNotes));
       renderProjectNotes(appState.activeProjectId);
+      if (appState.activeDiagId && elements.diagnosticDetailPane && elements.diagnosticDetailPane.style.display !== 'none') {
+        renderDiagnosticNotes(appState.activeProjectId, appState.activeDiagId);
+      }
       alert('프로젝트 기록이 삭제되었습니다.');
       if (elements.articlePane) elements.articlePane.style.display = 'none';
       if (appState.activeProjectId) {

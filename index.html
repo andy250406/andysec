@@ -342,19 +342,16 @@
               </div>
             </div>
             
-            <!-- Diagnostic Findings / Markdown Content -->
-            <div class="diagnostic-content-card card" style="margin-top: 1.5rem;">
-              <div class="card-header" style="display:flex; justify-content:space-between; align-items:center;">
-                <h3><i class="fa-solid fa-file-shield"></i> 진단 점검 일지 및 상세 결과</h3>
-                <div class="text-size-controls">
-                  <button class="text-size-btn diag-size-btn active" data-size="1em">기본</button>
-                  <button class="text-size-btn diag-size-btn" data-size="1.12em">크게</button>
-                </div>
+            <!-- Diagnostic Specific Notes Section -->
+            <div class="project-board-section" id="diag-notes-section" style="margin-top: 1.5rem;">
+              <div class="board-header">
+                <h3><i class="fa-solid fa-clipboard-check"></i> 세부 진단 점검 일지 및 기록</h3>
+                <button class="btn-primary" id="btn-open-add-diag-note-modal">
+                  <i class="fa-solid fa-pen-to-square"></i> 이 진단에 새 일지 작성
+                </button>
               </div>
-              <div class="card-body">
-                <div class="article-content" id="diagnostic-article-content">
-                  <!-- Rendered Markdown Content -->
-                </div>
+              <div class="notes-grid" id="diagnostic-notes-grid">
+                <!-- Dynamically loaded notes belonging to this diagnostic -->
               </div>
             </div>
           </div>
@@ -1073,6 +1070,12 @@
         <form id="add-note-form" class="editor-main-form">
           <input type="hidden" id="note-edit-id">
           <div class="form-group">
+            <label for="note-diag-select">기록 분류 / 대상 과업 *</label>
+            <select id="note-diag-select" class="custom-select" style="width: 100%; height: 38px;">
+              <option value="all">📌 [전체 프로젝트] 프로젝트 공통 및 자체 스터디 기록</option>
+            </select>
+          </div>
+          <div class="form-group">
             <label for="note-title">제목 *</label>
             <input type="text" id="note-title" required placeholder="기록할 제목 입력">
           </div>
@@ -1136,8 +1139,7 @@ print("Hello Security")
         <h3 id="diag-modal-title"><i class="fa-solid fa-list-check"></i> 세부 진단 일정 등록</h3>
         <button class="close-btn" id="btn-close-diag-modal">&times;</button>
       </div>
-      <div class="editor-split-container">
-        <!-- Left: Form -->
+      <div class="modal-body" style="padding: 1.5rem 2rem;">
         <form id="add-diagnostic-form" class="editor-main-form">
           <input type="hidden" id="diag-edit-id">
           <input type="hidden" id="diag-parent-id">
@@ -1182,43 +1184,12 @@ print("Hello Security")
             <label for="diag-desc">과업 요약 설명</label>
             <input type="text" id="diag-desc" placeholder="점검 기준 및 추진 목적 요약">
           </div>
-
-          <div class="form-group flex-grow-group">
-            <label for="diag-content">진단 점검 일지 및 상세 결과 (Markdown 지원)</label>
-            <textarea id="diag-content" placeholder="점검 항목별 결과, 발견된 취약점 조치 현황 등을 마크다운으로 작성해 보세요."></textarea>
-          </div>
           
-          <div class="form-actions">
+          <div class="form-actions" style="margin-top: 1.5rem; justify-content: flex-end;">
             <button type="button" class="btn-secondary" id="btn-cancel-diag">취소</button>
             <button type="submit" class="btn-primary" id="btn-submit-diag">진단 등록</button>
           </div>
         </form>
-        
-        <!-- Right: Markdown Syntax Cheat Sheet -->
-        <div class="markdown-cheat-sheet">
-          <h4><i class="fa-brands fa-markdown"></i> 진단 일지 작성 가이드</h4>
-          <div class="cheat-sheet-content">
-            <div class="cheat-item">
-              <span class="cheat-label">제목</span>
-              <code># 1. 점검 개요</code> <code>## 2. 점검 항목</code>
-            </div>
-            <div class="cheat-item">
-              <span class="cheat-label">체크리스트</span>
-              <code>- [x] 양호: U-01 root 원격접속 제한</code><br>
-              <code>- [ ] 취약: U-02 패스워드 복잡도 미비</code>
-            </div>
-            <div class="cheat-item">
-              <span class="cheat-label">강조 & 코드</span>
-              <code>**조치완료**</code> <code>`CVE-2024-6387`</code>
-            </div>
-            <div class="cheat-item">
-              <span class="cheat-label">결과표</span>
-              <pre><code>| 구분 | 총수량 | 양호 | 취약 |
-|---|---|---|---|
-| 서버 | 120 | 110 | 10 |</code></pre>
-            </div>
-          </div>
-        </div>
       </div>
     </div>
   </div>

@@ -68,7 +68,9 @@ function getProjectNotesSheet(ss = null) {
   let sheet = spreadsheet.getSheetByName(PROJECT_NOTES_SHEET_NAME);
   if (!sheet) {
     sheet = spreadsheet.insertSheet(PROJECT_NOTES_SHEET_NAME);
-    sheet.appendRow(['id', 'projectId', 'title', 'date', 'content']);
+    sheet.appendRow(['id', 'projectId', 'title', 'date', 'content', 'diagId', 'diagName']);
+  } else if (sheet.getLastRow() >= 1 && sheet.getLastColumn() < 7) {
+    sheet.getRange(1, 1, 1, 7).setValues([['id', 'projectId', 'title', 'date', 'content', 'diagId', 'diagName']]);
   }
   return sheet;
 }
@@ -438,7 +440,8 @@ function getProjectNotesData(ss = null) {
   const lastRow = sheet.getLastRow();
   if (lastRow <= 1) return [];
 
-  const values = sheet.getRange(2, 1, lastRow - 1, 5).getValues();
+  const lastCol = Math.max(7, sheet.getLastColumn());
+  const values = sheet.getRange(2, 1, lastRow - 1, lastCol).getValues();
   const notes = [];
 
   for (let i = 0; i < values.length; i++) {
@@ -450,13 +453,17 @@ function getProjectNotesData(ss = null) {
     const title = String(row[2] || '');
     const date = formatIsoDate(row[3]);
     const content = String(row[4] || '');
+    const diagId = String(row[5] || 'all');
+    const diagName = String(row[6] || (diagId === 'all' ? '전체 프로젝트' : ''));
 
     notes.push({
       id: id,
       projectId: projectId,
       title: title,
       date: date,
-      content: content
+      content: content,
+      diagId: diagId,
+      diagName: diagName
     });
   }
 
@@ -863,7 +870,7 @@ function doPost(e) {
     } else if (action === 'saveProjectNote') {
       const sheet = getProjectNotesSheet();
       const lastRow = sheet.getLastRow();
-      const { id, projectId, title, date, content } = data;
+      const { id, projectId, title, date, content, diagId, diagName } = data;
       if (!title || !projectId) {
         return createJsonResponse({ success: false, error: '제목과 소속 프로젝트 ID는 필수 입력 항목입니다.' });
       }
@@ -872,6 +879,8 @@ function doPost(e) {
       const noteDate = date || Utilities.formatDate(new Date(), Session.getScriptTimeZone() || 'Asia/Seoul', 'yyyy-MM-dd');
       const noteTitle = String(title).trim();
       const noteContent = content || '';
+      const noteDiagId = String(diagId || 'all');
+      const noteDiagName = String(diagName || (noteDiagId === 'all' ? '전체 프로젝트' : ''));
 
       let foundRow = -1;
       if (lastRow > 1) {
@@ -884,7 +893,7 @@ function doPost(e) {
         }
       }
 
-      const rowData = [noteId, projectId, noteTitle, noteDate, noteContent];
+      const rowData = [noteId, projectId, noteTitle, noteDate, noteContent, noteDiagId, noteDiagName];
 
       if (foundRow !== -1) {
         sheet.getRange(foundRow, 1, 1, rowData.length).setValues([rowData]);
@@ -900,7 +909,9 @@ function doPost(e) {
           projectId: projectId,
           title: noteTitle,
           date: noteDate,
-          content: noteContent
+          content: noteContent,
+          diagId: noteDiagId,
+          diagName: noteDiagName
         }
       });
 

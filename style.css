@@ -1315,6 +1315,30 @@ body.light-theme .corner-mode-btn.active-health {
   color: var(--text-highlight);
   margin-bottom: 0.5rem;
 }
+.note-scope-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  font-size: 0.72rem;
+  font-weight: 600;
+  padding: 0.2rem 0.55rem;
+  border-radius: 6px;
+  margin-bottom: 0.5rem;
+  line-height: 1.2;
+}
+.note-scope-badge i {
+  font-size: 0.7rem;
+}
+.note-scope-badge.scope-project {
+  background: rgba(59, 130, 246, 0.1);
+  color: #60a5fa;
+  border: 1px solid rgba(59, 130, 246, 0.25);
+}
+.note-scope-badge.scope-diag {
+  background: rgba(16, 185, 129, 0.1);
+  color: #34d399;
+  border: 1px solid rgba(16, 185, 129, 0.25);
+}
 .note-card-excerpt {
   font-size: 0.85rem;
   color: var(--text-muted);
