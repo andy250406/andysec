@@ -1,6 +1,9 @@
 // import marked parser dynamically from a ESM CDN
 import { marked } from 'https://cdn.jsdelivr.net/npm/marked/lib/marked.esm.js';
 
+import { renderNewsPreview } from './news-preview.js';
+import './news-preview.css';
+
 // Constants & API Endpoints
 const TODAY = new Date(); // Actual current date
 
@@ -1911,6 +1914,7 @@ function replaceImagePlaceholders(content, images) {
 
 // Show Local Note Detail
 function showLocalNoteDetail(note) {
+  renderNewsPreview(null);
   resetTextSize();
   if (!appState.isAdmin) {
     alert('보안상 비공개 상태인 프로젝트 게시글입니다. 관리자 열쇠(🔑)로 인증 후 확인 가능합니다.');
@@ -1941,6 +1945,7 @@ function showLocalNoteDetail(note) {
 
 // Show Post Detail View
 async function showArticleDetail(postId) {
+  renderNewsPreview(null);
   resetTextSize();
   const post = appState.posts.find(p => p.id === postId);
   if (!post) {
@@ -1969,6 +1974,8 @@ async function showArticleDetail(postId) {
     elements.articleType.style.display = 'none';
   }
   
+  renderNewsPreview(post);
+
   if (!post.content) {
     elements.articleContent.innerHTML = '<p class="text-center text-muted" style="padding: 2.5rem;"><i class="fa-solid fa-spinner fa-spin"></i> 본문 내용을 안전하게 불러오는 중...</p>';
     try {
@@ -2001,8 +2008,10 @@ async function showArticleDetail(postId) {
     }
   }
   
+  if (appState.activePostId !== postId || window.location.hash !== `#/post/${postId}`) return;
   const processedContent = replaceImagePlaceholders(post.content, post.images);
   elements.articleContent.innerHTML = marked.parse(processedContent);
+  renderNewsPreview(post, elements.articleContent.querySelector('p')?.textContent);
   
   elements.articlePane.style.display = 'block';
   elements.tabPanes.forEach(pane => pane.classList.remove('active'));
