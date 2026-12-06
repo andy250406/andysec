@@ -8,10 +8,8 @@ const TODAY = new Date(); // Actual current date
 const GAS_API_URL = localStorage.getItem('gas_api_url') || 'https://script.google.com/macros/s/AKfycby_5htUVodm_M16r25fUOyNAkNG7cpx3L1X098TYGtvS6KYN4nv8h8N5-wnNsveytLz8Q/exec';
 const HEALTH_GAS_API_URL = localStorage.getItem('health_gas_api_url') || 'https://script.google.com/macros/s/AKfycbz5axHM_61gZngyDkr9CXwhK0AXdi4JRRm23Won8IaHxzbV7YWTpT7Wd_qn7GuL0gTgYg/exec';
 
-// Hardcoded Gemini Default API Key & Admin Auth Fallback
-const GEMINI_DEFAULT_API_KEY = typeof atob === 'function' 
-  ? atob('QVEuQWI4Uk42SThENGk4NHVkZFZvMzE2OFlTQ1pQOHc1b2FIYVJwTnJrQWxBcnZEcWJGOEE=')
-  : (typeof Buffer !== 'undefined' ? Buffer.from('QVEuQWI4Uk42SThENGk4NHVkZFZvMzE2OFlTQ1pQOHc1b2FIYVJwTnJrQWxBcnZEcWJGOEE=', 'base64').toString('utf8') : '');
+// Disable health without deleting stored records or changing security-blog auth.
+const HEALTH_MODE_ENABLED = false;
 const DEFAULT_ADMIN_PASSWORD = 'pp0406hh';
 
 // Default Profile & Portfolio Data (Fallbacks for initial/offline load)
@@ -68,8 +66,9 @@ let appState = {
   mode: 'sec',             // 'sec' (Security Blog) or 'health' (Health & Fitness)
   currentHealthTab: 'health-dashboard',
   healthData: { db: [], body: [], activity: [], sleep: [], vitals: [] },
-  geminiApiKey: localStorage.getItem('gemini_api_key') || GEMINI_DEFAULT_API_KEY,
+  geminiApiKey: HEALTH_MODE_ENABLED ? (localStorage.getItem('gemini_api_key') || '') : '',
   geminiModel: (() => {
+    if (!HEALTH_MODE_ENABLED) return '';
     const saved = localStorage.getItem('gemini_model');
     if (!saved || saved.includes('2.5')) {
       localStorage.setItem('gemini_model', 'gemini-3.6-flash');
@@ -476,7 +475,7 @@ document.addEventListener('DOMContentLoaded', () => {
   setupEventListeners();
   initRouter();
   loadData();
-  loadHealthData();
+  if (HEALTH_MODE_ENABLED) loadHealthData();
   initPWA();
 });
 
@@ -634,10 +633,10 @@ function applyAdminPermissions() {
   
   // Health Mode Buttons Visibility
   if (elements.modeHealthToggleBtn) {
-    elements.modeHealthToggleBtn.style.display = isAdmin ? 'inline-flex' : 'none';
+    elements.modeHealthToggleBtn.style.display = HEALTH_MODE_ENABLED && isAdmin ? 'inline-flex' : 'none';
   }
   if (elements.geminiSettingsBtn) {
-    elements.geminiSettingsBtn.style.display = (isAdmin && appState.mode === 'health') ? 'inline-flex' : 'none';
+    elements.geminiSettingsBtn.style.display = (HEALTH_MODE_ENABLED && isAdmin && appState.mode === 'health') ? 'inline-flex' : 'none';
   }
   if (!isAdmin && appState.mode === 'health') {
     toggleAppMode('sec');
@@ -678,6 +677,11 @@ function applyAdminPermissions() {
 function initRouter() {
   const handleRouting = () => {
     const hash = window.location.hash;
+    if (!HEALTH_MODE_ENABLED && /^#\/(?:tab\/)?health(?:-|\/|$)/.test(hash)) {
+      window.history.replaceState(window.history.state, '', '#/tab/dashboard');
+      switchTab('dashboard');
+      return;
+    }
     
     if (elements.articlePane) elements.articlePane.style.display = 'none';
     if (elements.noteEditorPane) elements.noteEditorPane.style.display = 'none';
@@ -1086,8 +1090,8 @@ function stripMarkdown(mdString) {
 // Tab Switching
 function switchTab(tabId) {
   const validTabs = ['dashboard', 'study', 'projects', 'news', 'portfolio', 'health-dashboard', 'health-diet', 'health-workout', 'health-body'];
-  if (!validTabs.includes(tabId)) {
-    tabId = (appState.mode === 'health') ? 'health-dashboard' : 'dashboard';
+  if (!validTabs.includes(tabId) || (!HEALTH_MODE_ENABLED && tabId.startsWith('health-'))) {
+    tabId = (HEALTH_MODE_ENABLED && appState.mode === 'health') ? 'health-dashboard' : 'dashboard';
   }
   
   appState.currentTab = tabId;
@@ -4695,7 +4699,7 @@ function setupEventListeners() {
     alert('포트폴리오가 성공적으로 저장되었습니다.');
   });
 
-  setupHealthEventListeners();
+  if (HEALTH_MODE_ENABLED) setupHealthEventListeners();
 }
 
 // ==========================================
@@ -4755,6 +4759,10 @@ let currentDietImageMime = 'image/jpeg';
 
 // Toggle between Security Blog ('sec') and Health & Fitness ('health')
 function toggleAppMode(targetMode) {
+  if (!HEALTH_MODE_ENABLED) {
+    if (appState.mode !== 'sec') switchTab('dashboard');
+    return;
+  }
   if (!targetMode) {
     targetMode = (appState.mode === 'health') ? 'sec' : 'health';
   }
@@ -4799,6 +4807,7 @@ function toggleAppMode(targetMode) {
 
 // Fetch all Health Data from Google Apps Script with Local Cache
 async function loadHealthData(forceRefresh = false) {
+  if (!HEALTH_MODE_ENABLED) return;
   try {
     const cached = localStorage.getItem('health_data');
     if (cached && cached !== 'undefined' && !forceRefresh) {
@@ -4855,6 +4864,7 @@ async function loadHealthData(forceRefresh = false) {
 
 // Send Mutation Requests to Health GAS API
 async function sendToHealthGasApi(action, payload = {}) {
+  if (!HEALTH_MODE_ENABLED) throw new Error('건강관리 모드는 비활성화되어 있습니다.');
   const body = {
     action,
     ...payload,
