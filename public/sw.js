@@ -1,4 +1,4 @@
-const CACHE_NAME = 'andysec-v1';
+const CACHE_NAME = 'andysec-v2';
 const SHELL_ASSETS = [
   './',
   './index.html',
@@ -25,7 +25,7 @@ self.addEventListener('activate', (event) => {
     caches.keys().then((keys) => {
       return Promise.all(
         keys.map((key) => {
-          if (key !== CACHE_NAME) {
+          if (key.startsWith('andysec-') && key !== CACHE_NAME) {
             return caches.delete(key);
           }
         })
