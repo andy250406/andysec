@@ -478,6 +478,15 @@ document.addEventListener('DOMContentLoaded', () => {
   setupEventListeners();
   initRouter();
   loadData();
+  document.addEventListener('visibilitychange', () => {
+    if (!document.hidden) refreshSecurityData();
+  });
+  window.addEventListener('pageshow', (event) => {
+    if (event.persisted) refreshSecurityData();
+  });
+  window.setInterval(() => {
+    if (!document.hidden) refreshSecurityData();
+  }, SECURITY_CACHE_TTL_MS);
   if (HEALTH_MODE_ENABLED) loadHealthData();
   initPWA();
 });
@@ -774,6 +783,10 @@ function hydrateInitialData() {
   return hasData;
 }
 
+const SECURITY_CACHE_TTL_MS = 10 * 60 * 1000;
+const SECURITY_SYNC_KEY = 'andysec_last_synced_at';
+let securitySyncInFlight = null;
+
 // Fetch and apply lightweight metadata from Google Sheets DB
 async function fetchAndApplyAllData(expectedLastModified = null) {
   try {
@@ -782,6 +795,7 @@ async function fetchAndApplyAllData(expectedLastModified = null) {
 
     const res = await fetch(`${GAS_API_URL}?action=getAllData`, {
       method: 'GET',
+      cache: 'no-store',
       signal: controller.signal
     });
     clearTimeout(timeoutTimer);
@@ -811,6 +825,7 @@ async function fetchAndApplyAllData(expectedLastModified = null) {
 
     const lastMod = data.lastModified || expectedLastModified || new Date().toISOString();
     localStorage.setItem('andysec_last_modified', lastMod);
+    localStorage.setItem(SECURITY_SYNC_KEY, String(Date.now()));
 
     renderAll();
     console.log(`[GAS API] Successfully synced data (${appState.posts.length} posts, ${appState.projects.length} projects). Timestamp: ${lastMod}`);
@@ -821,54 +836,54 @@ async function fetchAndApplyAllData(expectedLastModified = null) {
   }
 }
 
-// Load All Data (ETag / Conditional Last-Modified Smart Caching)
-async function loadData() {
-  // 1. 로컬 캐시 즉시 렌더링 (체감 대기시간 0초)
-  const hasLocalData = hydrateInitialData();
-  const cachedLastModified = localStorage.getItem('andysec_last_modified');
-
-  // 로컬 캐시가 아예 없는 최초 방문자인 경우에만 로딩 오버레이 표출
-  const isFirstVisit = !hasLocalData || !cachedLastModified;
-  if (isFirstVisit) {
-    showLoader('데이터 로딩 중...', '구글 시트 데이터베이스와 연결하고 있습니다.');
-    const ok = await fetchAndApplyAllData();
-    hideLoader();
-    if (!ok) {
-      showTopRightError('DB에서 데이터를 불러오지 못했습니다. 잠시후 다시 시도해주세요.');
+// Refresh in the background without rehydrating stale local data.
+function refreshSecurityData(force = false) {
+  if (securitySyncInFlight) return securitySyncInFlight;
+  securitySyncInFlight = (async () => {
+    const cachedLastModified = localStorage.getItem('andysec_last_modified');
+    const lastSynced = Number(localStorage.getItem(SECURITY_SYNC_KEY) || 0);
+    const age = Date.now() - lastSynced;
+    if (force || !cachedLastModified || !lastSynced || age < 0 || age >= SECURITY_CACHE_TTL_MS) {
+      return fetchAndApplyAllData();
     }
-    return;
-  }
 
-  // 2. 이미 캐시가 있는 경우: 화면은 즉시 사용 가능하며, 백그라운드에서 최종 수정 시각만 초경량(50B) 대조
-  try {
     const controller = new AbortController();
     const timeoutTimer = setTimeout(() => controller.abort(), 8000);
-
-    const modRes = await fetch(`${GAS_API_URL}?action=getLastModified`, {
-      method: 'GET',
-      signal: controller.signal
-    });
-    clearTimeout(timeoutTimer);
-
-    if (modRes.ok) {
-      const modData = await modRes.json();
-      if (modData && modData.success && modData.lastModified) {
-        const serverLastModified = modData.lastModified;
-
-        // 캐시와 최종 변경 시각이 완전히 동일: 추가 다운로드 0회, 즉시 종료
-        if (cachedLastModified === serverLastModified) {
-          console.log(`[DB Cache Hit] 로컬 캐시가 최신 상태입니다. (최종 변경: ${serverLastModified})`);
-          return;
+    try {
+      const response = await fetch(`${GAS_API_URL}?action=getLastModified`, {
+        method: 'GET',
+        cache: 'no-store',
+        signal: controller.signal
+      });
+      if (response.ok) {
+        const data = await response.json();
+        if (data && data.success && data.lastModified) {
+          if (cachedLastModified === data.lastModified) return true;
+          return fetchAndApplyAllData(data.lastModified);
         }
-
-        // DB에 변경이 발생한 경우: 경량 전체 데이터 동기화
-        console.log(`[DB Cache Miss/Update] DB 변경 감지 (${cachedLastModified} -> ${serverLastModified}). 최신 데이터를 동기화합니다.`);
-        await fetchAndApplyAllData(serverLastModified);
       }
+    } catch (err) {
+      console.warn('[GAS API] 최종 수정 시각 확인 실패:', err);
+    } finally {
+      clearTimeout(timeoutTimer);
     }
-  } catch (err) {
-    console.warn('[GAS API] 백그라운드 최종 수정 시각 확인 실패 (캐시로 정상 표시 중):', err);
+    return false;
+  })().finally(() => { securitySyncInFlight = null; });
+  return securitySyncInFlight;
+}
+
+// Cache-first initial rendering; expired or legacy caches revalidate immediately.
+async function loadData() {
+  const hasLocalData = hydrateInitialData();
+  const isFirstVisit = !hasLocalData || !localStorage.getItem('andysec_last_modified');
+  if (isFirstVisit) {
+    showLoader('데이터 로딩 중...', '구글 시트 데이터베이스와 연결하고 있습니다.');
+    const ok = await refreshSecurityData(true);
+    hideLoader();
+    if (!ok) showTopRightError('DB에서 데이터를 불러오지 못했습니다. 잠시후 다시 시도해주세요.');
+    return;
   }
+  await refreshSecurityData();
 }
 
 // Initialize projects (100% GAS DB Single Source of Truth)
